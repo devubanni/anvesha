@@ -52,7 +52,13 @@ app.use(
   }),
 );
 app.use(
-  ["/api/auth/register", "/api/auth/verify-email", "/api/auth/login"],
+  [
+    "/api/auth/register",
+    "/api/auth/verify-email",
+    "/api/auth/login",
+    "/api/auth/forgot-password",
+    "/api/auth/reset-password",
+  ],
   rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 12,

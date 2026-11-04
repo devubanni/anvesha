@@ -1,6 +1,6 @@
 # Architecture
 
-Gatherwell is a modular monolith: one React client, one Express API process, and one MongoDB replica set. The frontend separates page-level flows and the backend separates routes, business rules, providers, middleware, and persistence.
+Anvesha is a modular monolith: one React client, one Express API process, and one MongoDB replica set. The frontend separates page-level flows and the backend separates routes, business rules, providers, middleware, and persistence.
 
 ## Runtime
 

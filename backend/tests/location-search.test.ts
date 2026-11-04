@@ -77,6 +77,8 @@ describe("place search", () => {
       {
         name: "Cubbon Park",
         label: "Cubbon Park, Bengaluru, Karnataka, India",
+        city: "Bengaluru",
+        country: "India",
         latitude: 12.9763,
         longitude: 77.5929,
         type: "park",

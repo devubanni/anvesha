@@ -35,9 +35,20 @@ export type ApiUser = {
   profile?: {
     bio: string | null;
     interests: string[];
+    profilePicture?: string | null;
     reliabilityScore?: number;
     completedActivityCount?: number;
   } | null;
+};
+
+export type ApiPublicProfile = {
+  bio: string | null;
+  interests: string[];
+  skills: string[];
+  languages: string[];
+  profilePicture: string | null;
+  reliabilityScore: number;
+  completedActivityCount: number;
 };
 
 export type AdminMetrics = {
@@ -63,6 +74,7 @@ export type AdminUser = {
   city: string | null;
   country: string | null;
   status: string;
+  suspensionReason: string | null;
   role: string;
   createdAt: string;
   emailVerifiedAt: string | null;
@@ -161,12 +173,7 @@ export type ApiConversation = {
     fullName: string;
     city: string | null;
     country: string | null;
-    profile: {
-      bio: string | null;
-      interests: string[];
-      reliabilityScore: number;
-      completedActivityCount: number;
-    } | null;
+    profile: ApiPublicProfile | null;
   }[];
   lastMessage: { body: string; createdAt: string } | null;
 };
@@ -205,14 +212,7 @@ export type ApiJoinRequest = {
       verifiedAt: string | null;
       expiresAt: string | null;
     } | null;
-    profile: {
-      bio: string | null;
-      interests: string[];
-      skills: string[];
-      languages: string[];
-      reliabilityScore: number;
-      completedActivityCount: number;
-    } | null;
+    profile: ApiPublicProfile | null;
   };
 };
 
@@ -280,6 +280,8 @@ export type ApiHealth = {
 export type ApiLocationResult = {
   name: string;
   label: string;
+  city: string;
+  country: string;
   latitude: number;
   longitude: number;
   type: string;
@@ -563,6 +565,11 @@ export const api = {
       `/admin/users/${encodeURIComponent(userId)}/${action}`,
       { method: "POST", token, body: { reason } },
     ),
+  adminDeleteUser: (token: string, userId: string, reason: string) =>
+    request<{ id: string; deleted: boolean }>(
+      `/admin/users/${encodeURIComponent(userId)}`,
+      { method: "DELETE", token, body: { reason } },
+    ),
   adminActivityStatus: (
     token: string,
     activityId: string,
@@ -606,6 +613,7 @@ export const api = {
       country: string;
       bio: string;
       interests: string[];
+      profilePicture: string | null;
     },
   ) =>
     request<{ user: ApiUser }>("/auth/me", {
@@ -634,6 +642,16 @@ export const api = {
     request<{ user: ApiUser; accessToken: string }>("/auth/login", {
       method: "POST",
       body: { identifier, password },
+    }),
+  requestPasswordReset: (email: string) =>
+    request<{ notice: string; resetToken?: string }>("/auth/forgot-password", {
+      method: "POST",
+      body: { email },
+    }),
+  resetPassword: (token: string, password: string) =>
+    request<{ passwordReset: boolean }>("/auth/reset-password", {
+      method: "POST",
+      body: { token, password },
     }),
   refresh: refreshSession,
   me: (token: string) => request<{ user: ApiUser }>("/auth/me", { token }),

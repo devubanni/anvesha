@@ -4,6 +4,7 @@ import { prisma } from "../config/database.js";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth.js";
 import { ApiError, invariant } from "../utils/errors.js";
 import { success } from "../utils/responses.js";
+import { withDecryptedProfilePicture } from "../utils/crypto.js";
 
 export const messagingRouter = Router();
 messagingRouter.use(requireAuth);
@@ -27,6 +28,7 @@ messagingRouter.get(
               title: true,
               startsAt: true,
               approximateLocation: true,
+              status: true,
             },
           },
           participants: {
@@ -43,6 +45,9 @@ messagingRouter.get(
                     select: {
                       bio: true,
                       interests: true,
+                      skills: true,
+                      languages: true,
+                      profilePictureCiphertext: true,
                       reliabilityScore: true,
                       completedActivityCount: true,
                     },
@@ -60,19 +65,28 @@ messagingRouter.get(
         },
       });
       success(response, {
-        conversations: conversations.map((conversation) => ({
-          id: conversation.id,
-          activity: conversation.activity,
-          participants: conversation.participants.map((participant) => ({
-            userId: participant.userId,
-            username: participant.user.username,
-            fullName: participant.user.fullName,
-            city: participant.user.city,
-            country: participant.user.country,
-            profile: participant.user.profile,
+        conversations: conversations
+          .filter((conversation) => conversation.activity.status !== "ARCHIVED")
+          .map((conversation) => ({
+            id: conversation.id,
+            activity: {
+              id: conversation.activity.id,
+              title: conversation.activity.title,
+              startsAt: conversation.activity.startsAt,
+              approximateLocation: conversation.activity.approximateLocation,
+            },
+            participants: conversation.participants.map((participant) => ({
+              userId: participant.userId,
+              username: participant.user.username,
+              fullName: participant.user.fullName,
+              city: participant.user.city,
+              country: participant.user.country,
+              profile: participant.user.profile
+                ? withDecryptedProfilePicture(participant.user.profile)
+                : null,
+            })),
+            lastMessage: conversation.messages[0] ?? null,
           })),
-          lastMessage: conversation.messages[0] ?? null,
-        })),
       });
     } catch (error) {
       next(error);
@@ -199,6 +213,7 @@ async function assertParticipant(conversationId: string, userId: string) {
       participants: { some: { userId, leftAt: null } },
     },
     select: {
+      activity: { select: { status: true } },
       participants: {
         where: { leftAt: null },
         select: { userId: true },
@@ -211,5 +226,12 @@ async function assertParticipant(conversationId: string, userId: string) {
       "CONVERSATION_NOT_FOUND",
       "This conversation is unavailable.",
     );
+  if (conversation.activity.status === "ARCHIVED") {
+    throw new ApiError(
+      404,
+      "CONVERSATION_NOT_FOUND",
+      "This conversation is unavailable.",
+    );
+  }
   return conversation.participants;
 }

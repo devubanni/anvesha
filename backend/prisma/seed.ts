@@ -136,6 +136,203 @@ const activityFixtures = [
   },
 ] as const;
 
+const activitySamples = [
+  [
+    "Hangout/Leisure Activity",
+    "Sunset rooftop social",
+    "Meet nearby residents for a relaxed sunset gathering with conversation and city views.",
+  ],
+  [
+    "Hangout/Leisure Activity",
+    "Sunday neighbourhood stroll",
+    "Take an easy-paced walk through the neighbourhood and stop for refreshments along the way.",
+  ],
+  [
+    "Food/Dining",
+    "South Indian breakfast club",
+    "Share a casual breakfast, discover local favourites, and meet people from the neighbourhood.",
+  ],
+  [
+    "Food/Dining",
+    "Home-style cooking exchange",
+    "Bring a favourite recipe to share and enjoy a friendly, beginner-welcome cooking session.",
+  ],
+  [
+    "Volunteer/Community Activity",
+    "Weekend lake clean-up",
+    "Help collect litter around a public lakeside path and leave the shared space cleaner.",
+  ],
+  [
+    "Volunteer/Community Activity",
+    "Community book-sorting morning",
+    "Sort donated books with local volunteers and prepare them for a neighbourhood book exchange.",
+  ],
+  [
+    "Learning/Skill Sharing",
+    "Kannada conversation circle",
+    "Practice everyday Kannada phrases in a welcoming small group; all levels are welcome.",
+  ],
+  [
+    "Learning/Skill Sharing",
+    "Personal finance basics",
+    "Join a peer-led introduction to budgeting, saving, and building practical money habits.",
+  ],
+  [
+    "Sports/Recreation",
+    "Beginner badminton doubles",
+    "Play friendly doubles games with loaner shuttlecocks and rotating teams for all skill levels.",
+  ],
+  [
+    "Sports/Recreation",
+    "Park yoga and stretching",
+    "Enjoy a gentle outdoor yoga and stretching session suitable for first-time participants.",
+  ],
+  [
+    "Photography/Creative Activity",
+    "Phone photography basics",
+    "Learn simple composition and lighting techniques, then practice them on a short photo walk.",
+  ],
+  [
+    "Photography/Creative Activity",
+    "Bengaluru architecture photo walk",
+    "Explore local streets and practice capturing architectural details with any camera or phone.",
+  ],
+  [
+    "Paid Activity",
+    "Guided heritage walk",
+    "Join a small-group guided walk through historic landmarks with a local walking guide.",
+  ],
+  [
+    "Paid Activity",
+    "Handmade pottery workshop",
+    "Try a guided pottery session with materials and a beginner demonstration included.",
+  ],
+  [
+    "Paid Activity",
+    "Weekend cooking class",
+    "Learn to prepare a regional meal in a hands-on class with ingredients provided.",
+  ],
+  [
+    "Promotion/Marketing Activity",
+    "Local makers pop-up showcase",
+    "Meet independent makers and browse a small community showcase of locally made goods.",
+  ],
+  [
+    "Promotion/Marketing Activity",
+    "Neighbourhood cafe tasting",
+    "Sample a local cafe's seasonal menu and share feedback in a relaxed group setting.",
+  ],
+  [
+    "Promotion/Marketing Activity",
+    "Small business photo morning",
+    "Help local shop owners create simple product photos using a phone and natural light.",
+  ],
+  [
+    "Accompany/Companion Activity",
+    "Museum visit companion",
+    "Visit a public museum together, explore at an easy pace, and share lunch nearby.",
+  ],
+  [
+    "Accompany/Companion Activity",
+    "Grocery run companion",
+    "Walk to a busy local market together and pick up everyday groceries at a comfortable pace.",
+  ],
+  [
+    "Accompany/Companion Activity",
+    "Garden centre outing",
+    "Browse a public garden centre together and trade tips for caring for easy-to-grow plants.",
+  ],
+  [
+    "Travel Activity",
+    "Day trip to Nandi Hills",
+    "Plan a daytime group outing to Nandi Hills with a shared travel plan and scenic walk.",
+  ],
+  [
+    "Travel Activity",
+    "Weekend heritage-town visit",
+    "Explore a nearby heritage town on a planned daytime trip with stops for local food.",
+  ],
+  [
+    "Travel Activity",
+    "Nature trail day outing",
+    "Take a short day trip for an easy nature walk, with transport and timing coordinated in advance.",
+  ],
+  [
+    "Event Participation",
+    "Open-air music evening",
+    "Attend a public outdoor music event together and meet at the venue entrance before it starts.",
+  ],
+  [
+    "Event Participation",
+    "Community arts festival visit",
+    "Explore a public arts festival, visit a few exhibits, and take a break at the food stalls.",
+  ],
+  [
+    "Event Participation",
+    "Weekend book fair meetup",
+    "Browse a public book fair together and share recommendations over a coffee nearby.",
+  ],
+  [
+    "Professional/Networking",
+    "Product builders coffee meetup",
+    "Exchange ideas and experience with local product builders in an informal coffee meetup.",
+  ],
+  [
+    "Professional/Networking",
+    "Design portfolio feedback circle",
+    "Share work in progress and get constructive feedback from a small group of local designers.",
+  ],
+  [
+    "Professional/Networking",
+    "Freelancer coworking morning",
+    "Work alongside other independent professionals and make time for a casual introductions round.",
+  ],
+  [
+    "Other Lawful Activity",
+    "Neighbourhood board game hour",
+    "Bring a favourite tabletop game or try one provided during this relaxed community meetup.",
+  ],
+  [
+    "Other Lawful Activity",
+    "Community language exchange",
+    "Practice a language you are learning and help another participant practice yours.",
+  ],
+  [
+    "Other Lawful Activity",
+    "Public park sketching session",
+    "Bring a sketchbook for a relaxed outdoor drawing session; beginners and observers are welcome.",
+  ],
+] as const;
+
+const sampleLocations = [
+  { name: "Indiranagar", latitude: 12.9784, longitude: 77.6408 },
+  { name: "Jayanagar", latitude: 12.925, longitude: 77.5838 },
+  { name: "Malleshwaram", latitude: 13.0031, longitude: 77.5643 },
+  { name: "Cubbon Park", latitude: 12.9763, longitude: 77.5929 },
+  { name: "Ulsoor", latitude: 12.9757, longitude: 77.6061 },
+  { name: "Basavanagudi", latitude: 12.9435, longitude: 77.5688 },
+] as const;
+
+const additionalActivityFixtures = activitySamples.map(
+  ([category, title, description], index) => {
+    const location = sampleLocations[index % sampleLocations.length]!;
+    const isPaid = category === "Paid Activity";
+    return {
+      id: `00000000-0000-4000-a000-${String(index + 7).padStart(12, "0")}`,
+      title,
+      description,
+      category,
+      daysAhead: 16 + index,
+      flexibleTiming: index % 2 === 0,
+      priceMinor: isPaid ? 15000 + index * 1000 : 0,
+      status: isPaid ? ("DRAFT" as const) : ("PUBLISHED" as const),
+      location: `${location.name}, Bengaluru`,
+      latitude: location.latitude,
+      longitude: location.longitude,
+    };
+  },
+);
+
 const reportFixtures = [
   {
     id: "00000000-0000-4000-a000-000000000101",
@@ -226,7 +423,32 @@ async function main() {
   const host = users[0];
   if (!host) throw new Error("Demo host fixture was not created.");
 
-  for (const [index, fixture] of activityFixtures.entries()) {
+  const allActivityFixtures = [
+    ...activityFixtures,
+    ...additionalActivityFixtures,
+  ];
+  if (allActivityFixtures.length !== categories.length * 3) {
+    throw new Error(
+      `Expected ${categories.length * 3} demo activities; found ${allActivityFixtures.length}.`,
+    );
+  }
+  const categoryActivityCounts = new Map<string, number>();
+  for (const fixture of allActivityFixtures) {
+    categoryActivityCounts.set(
+      fixture.category,
+      (categoryActivityCounts.get(fixture.category) ?? 0) + 1,
+    );
+  }
+  for (const category of categories) {
+    const count = categoryActivityCounts.get(category) ?? 0;
+    if (count !== 3) {
+      throw new Error(
+        `Expected exactly 3 demo activities for ${category}; found ${count}.`,
+      );
+    }
+  }
+
+  for (const [index, fixture] of allActivityFixtures.entries()) {
     const category = await prisma.activityCategory.findUniqueOrThrow({
       where: { name: fixture.category },
       select: { id: true },
@@ -317,7 +539,7 @@ async function main() {
       where: { email: { in: userFixtures.map(({ email }) => email) } },
     }),
     prisma.activity.count({
-      where: { id: { in: activityFixtures.map(({ id }) => id) } },
+      where: { id: { in: allActivityFixtures.map(({ id }) => id) } },
     }),
     prisma.report.count({
       where: { id: { in: reportFixtures.map(({ id }) => id) } },
@@ -325,16 +547,16 @@ async function main() {
   ]);
   if (
     seededUsers !== userFixtures.length ||
-    seededActivities !== activityFixtures.length ||
+    seededActivities !== allActivityFixtures.length ||
     seededReports !== reportFixtures.length
   ) {
     throw new Error(
-      `Demo seed verification failed (users: ${seededUsers}/${userFixtures.length}, activities: ${seededActivities}/${activityFixtures.length}, reports: ${seededReports}/${reportFixtures.length}).`,
+      `Demo seed verification failed (users: ${seededUsers}/${userFixtures.length}, activities: ${seededActivities}/${allActivityFixtures.length}, reports: ${seededReports}/${reportFixtures.length}).`,
     );
   }
 
   console.info(
-    `Verified ${categories.length} categories, ${seededUsers} demo users, ${seededActivities} activities (${activityFixtures.filter((activity) => activity.priceMinor === 0).length} free published, ${activityFixtures.filter((activity) => activity.priceMinor > 0).length} paid drafts), and ${seededReports} synthetic reports.`,
+    `Verified ${categories.length} categories with 3 demo activities each, ${seededUsers} demo users, ${seededActivities} activities (${allActivityFixtures.filter((activity) => activity.priceMinor === 0).length} free published, ${allActivityFixtures.filter((activity) => activity.priceMinor > 0).length} paid drafts), and ${seededReports} synthetic reports.`,
   );
 }
 

@@ -17,12 +17,12 @@ async function start() {
 
   const server = app.listen(env.PORT, () => {
     console.info(
-      `Gatherwell API listening on port ${env.PORT} (${env.NODE_ENV}).`,
+      `Anvesha API listening on port ${env.PORT} (${env.NODE_ENV}).`,
     );
   });
 
   async function shutdown(signal: string) {
-    console.info(`${signal} received; closing the Gatherwell API.`);
+    console.info(`${signal} received; closing the Anvesha API.`);
     server.close(async (error) => {
       if (error) {
         console.error("Could not close the HTTP server cleanly.", error);

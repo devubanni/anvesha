@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { Prisma, ReportStatus } from "@prisma/client";
+import { ActivityStatus, Prisma, ReportStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../config/database.js";
 import {
@@ -182,6 +182,60 @@ adminRouter.get(
   },
 );
 
+adminRouter.delete("/users/:userId", async (request, response, next) => {
+  try {
+    const { reason } = actionSchema.parse(request.body);
+    const admin = (request as AuthenticatedRequest).auth;
+    const { userId } = z
+      .object({ userId: z.string().min(1) })
+      .parse(request.params);
+    if (!admin || userId === admin.userId) {
+      throw new ApiError(
+        400,
+        "INVALID_ADMIN_ACTION",
+        "You cannot delete your own account.",
+      );
+    }
+    const user = await prisma.user.findFirst({
+      where: { id: userId, AND: [includeNonDeletedUser] },
+      select: { id: true, role: true },
+    });
+    if (!user) throw new ApiError(404, "USER_NOT_FOUND", "User not found.");
+    if (user.role === "ADMIN") {
+      throw new ApiError(
+        409,
+        "ADMIN_PROTECTED",
+        "Administrator accounts cannot be deleted here.",
+      );
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { deletedAt: new Date() },
+      });
+      await disableUserActivities(tx, user.id);
+      await tx.authSession.updateMany({
+        where: {
+          userId: user.id,
+          OR: [{ revokedAt: null }, { revokedAt: { isSet: false } }],
+        },
+        data: { revokedAt: new Date() },
+      });
+      await recordAdminAction(
+        tx,
+        admin.userId,
+        "USER_DELETED",
+        "USER",
+        user.id,
+        reason,
+      );
+    });
+    success(response, { id: user.id, deleted: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 adminRouter.post(
   "/verifications/:userId/review",
   async (request, response, next) => {
@@ -329,6 +383,7 @@ adminRouter.get("/users", async (request, response, next) => {
           city: true,
           country: true,
           status: true,
+          suspensionReason: true,
           role: true,
           createdAt: true,
           emailVerifiedAt: true,
@@ -626,8 +681,6 @@ adminRouter.post("/users/:userId/suspend", async (request, response, next) => {
         id: true,
         role: true,
         status: true,
-        emailVerifiedAt: true,
-        identityVerification: { select: { status: true, expiresAt: true } },
       },
     });
     if (!user) throw new ApiError(404, "USER_NOT_FOUND", "User not found.");
@@ -645,14 +698,23 @@ adminRouter.post("/users/:userId/suspend", async (request, response, next) => {
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: user.id },
-        data: { status: "SUSPENDED" },
+        data: { status: "SUSPENDED", suspensionReason: reason },
       });
+      await disableUserActivities(tx, user.id);
       await tx.authSession.updateMany({
         where: {
           userId: user.id,
           OR: [{ revokedAt: null }, { revokedAt: { isSet: false } }],
         },
         data: { revokedAt: new Date() },
+      });
+      await tx.notification.create({
+        data: {
+          userId: user.id,
+          type: "ACCOUNT_SUSPENDED",
+          payload: { reason },
+          readAt: null,
+        },
       });
       await recordAdminAction(
         tx,
@@ -708,7 +770,21 @@ adminRouter.post("/users/:userId/restore", async (request, response, next) => {
         ? "EMAIL_VERIFIED"
         : "REGISTERED";
     await prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: user.id }, data: { status } });
+      await tx.user.update({
+        where: { id: user.id },
+        data: { status, suspensionReason: null },
+      });
+      const disabledActivities = await tx.activity.findMany({
+        where: { creatorId: user.id, suspendedStatus: { not: null } },
+        select: { id: true, suspendedStatus: true },
+      });
+      for (const activity of disabledActivities) {
+        if (!activity.suspendedStatus) continue;
+        await tx.activity.update({
+          where: { id: activity.id },
+          data: { status: activity.suspendedStatus, suspendedStatus: null },
+        });
+      }
       await recordAdminAction(
         tx,
         admin!.userId,
@@ -746,7 +822,7 @@ adminRouter.post(
       await prisma.$transaction(async (tx) => {
         await tx.activity.update({
           where: { id: activity.id },
-          data: { status },
+          data: { status, suspendedStatus: null },
         });
         await recordAdminAction(
           tx,
@@ -800,6 +876,29 @@ adminRouter.post(
     }
   },
 );
+
+async function disableUserActivities(
+  tx: Prisma.TransactionClient,
+  userId: string,
+) {
+  const activities = await tx.activity.findMany({
+    where: {
+      creatorId: userId,
+      AND: [includeNonDeletedActivity],
+      suspendedStatus: null,
+    },
+    select: { id: true, status: true },
+  });
+  for (const activity of activities) {
+    await tx.activity.update({
+      where: { id: activity.id },
+      data: {
+        status: ActivityStatus.ARCHIVED,
+        suspendedStatus: activity.status,
+      },
+    });
+  }
+}
 
 async function recordAdminAction(
   tx: Prisma.TransactionClient,

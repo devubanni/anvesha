@@ -54,6 +54,7 @@ import {
   type ApiLocationResult,
   type ApiMessage,
   type ApiNotification,
+  type ApiPublicProfile,
   type ApiUser,
   type VerificationStatus,
 } from "./api";
@@ -112,6 +113,7 @@ function App() {
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [selected, setSelected] = useState<Activity | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [openCreateAfterSignIn, setOpenCreateAfterSignIn] = useState(false);
   const [createDraftVersion, setCreateDraftVersion] = useState(0);
   const [neighborhoodOpen, setNeighborhoodOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
@@ -258,6 +260,15 @@ function App() {
     window.setTimeout(() => setToast(""), 2800);
   }
 
+  function requestCreateActivity() {
+    if (!user || !accessToken) {
+      setOpenCreateAfterSignIn(true);
+      setAuthOpen(true);
+      return;
+    }
+    setCreateOpen(true);
+  }
+
   async function addActivity(input: ActivityCreateInput): Promise<void> {
     if (!accessToken) {
       setAuthOpen(true);
@@ -332,6 +343,7 @@ function App() {
     country: string;
     bio: string;
     interests: string[];
+    profilePicture: string | null;
   }): Promise<void> {
     if (!accessToken) {
       setAuthOpen(true);
@@ -489,6 +501,10 @@ function App() {
   function signIn(token: string, account: ApiUser): Promise<void> {
     setAccessToken(token);
     setUser(account);
+    if (openCreateAfterSignIn) {
+      setOpenCreateAfterSignIn(false);
+      setCreateOpen(true);
+    }
     myActivityDtos.current = [];
     setAuthOpen(false);
     setApiError("");
@@ -624,7 +640,7 @@ function App() {
         {!isAdmin && (
           <button
             className="nav-link nav-create"
-            onClick={() => setCreateOpen(true)}
+            onClick={requestCreateActivity}
           >
             <span className="nav-create-icon">
               <Plus size={17} />
@@ -687,6 +703,7 @@ function App() {
                 country,
                 bio: user.profile?.bio ?? "",
                 interests: user.profile?.interests ?? [],
+                profilePicture: user.profile?.profilePicture ?? null,
               });
               setNeighborhoodOpen(false);
             }}
@@ -767,6 +784,10 @@ function App() {
                       onClick={() => openNotification(item)}
                     >
                       <strong>{notificationLabel(item.type)}</strong>
+                      {item.type === "ACCOUNT_SUSPENDED" &&
+                        typeof item.payload.reason === "string" && (
+                          <span>Reason: {item.payload.reason}</span>
+                        )}
                       <span>{new Date(item.createdAt).toLocaleString()}</span>
                     </button>
                   ))
@@ -876,7 +897,7 @@ function App() {
                 <HomePage
                   activities={activities.filter(isPostedActivity)}
                   onSelect={setSelected}
-                  onCreate={() => setCreateOpen(true)}
+                  onCreate={requestCreateActivity}
                   hasActivities={activities.some(isPostedActivity)}
                   user={user}
                   isAdmin={isAdmin}
@@ -899,7 +920,7 @@ function App() {
                 <MyActivities
                   activities={activities}
                   onSelect={setSelected}
-                  onCreate={() => setCreateOpen(true)}
+                  onCreate={requestCreateActivity}
                   onCancelActivity={cancelActivity}
                   onWithdrawRequest={withdrawActivityRequest}
                   requestRefreshVersion={requestRefreshVersion}
@@ -994,7 +1015,7 @@ function App() {
                 <HomePage
                   activities={activities}
                   onSelect={setSelected}
-                  onCreate={() => setCreateOpen(true)}
+                  onCreate={requestCreateActivity}
                   hasActivities={activities.length > 0}
                   user={user}
                   isAdmin={isAdmin}
@@ -1037,7 +1058,7 @@ function App() {
         {!isAdmin && (
           <button
             className="mobile-nav-link"
-            onClick={() => setCreateOpen(true)}
+            onClick={requestCreateActivity}
           >
             <Plus size={20} />
             <span>Create</span>
@@ -1066,7 +1087,13 @@ function App() {
         identityVerified={identityVerified || isAdmin}
       />
       {authOpen && (
-        <AuthDialog onClose={() => setAuthOpen(false)} onSignedIn={signIn} />
+        <AuthDialog
+          onClose={() => {
+            setAuthOpen(false);
+            setOpenCreateAfterSignIn(false);
+          }}
+          onSignedIn={signIn}
+        />
       )}
       {toast && (
         <div role="status" className="toast">
@@ -1236,6 +1263,115 @@ function initials(name: string): string {
     .join("");
 }
 
+type ProfilePreviewData = {
+  id: string;
+  fullName: string;
+  username: string;
+  city: string | null;
+  country: string | null;
+  profile: ApiPublicProfile | null;
+};
+
+function ProfileAvatar({
+  name,
+  picture,
+  className = "",
+}: {
+  name: string;
+  picture?: string | null;
+  className?: string;
+}) {
+  return picture ? (
+    <img
+      className={`avatar profile-photo ${className}`}
+      src={picture}
+      alt={`${name}'s profile`}
+    />
+  ) : (
+    <span className={`avatar ${className}`}>{initials(name)}</span>
+  );
+}
+
+function ProfilePreviewDialog({
+  profile,
+  onClose,
+}: {
+  profile: ProfilePreviewData;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        className="create-modal profile-preview-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="profile-preview-title"
+      >
+        <button
+          className="modal-close inline-close"
+          onClick={onClose}
+          aria-label="Close profile"
+        >
+          <X size={19} />
+        </button>
+        <header className="profile-preview-heading">
+          <ProfileAvatar
+            name={profile.fullName}
+            picture={profile.profile?.profilePicture}
+            className="profile-preview-avatar"
+          />
+          <div>
+            <span className="eyebrow">COMMUNITY PROFILE</span>
+            <h2 id="profile-preview-title">{profile.fullName}</h2>
+            <p>
+              @{profile.username} ·{" "}
+              {[profile.city, profile.country].filter(Boolean).join(", ") ||
+                "Location not provided"}
+            </p>
+          </div>
+        </header>
+        <div className="profile-preview-details">
+          <section>
+            <h3>About</h3>
+            <p>{profile.profile?.bio || "No bio added yet."}</p>
+          </section>
+          <section>
+            <h3>Interests</h3>
+            <p>
+              {profile.profile?.interests.join(", ") || "Not provided"}
+            </p>
+          </section>
+          <section>
+            <h3>Activities</h3>
+            <p>
+              {profile.profile?.completedActivityCount ?? 0} completed ·{" "}
+              {profile.profile?.reliabilityScore ?? 0} reliability score
+            </p>
+          </section>
+          {!!profile.profile?.skills.length && (
+            <section>
+              <h3>Skills</h3>
+              <p>{profile.profile.skills.join(", ")}</p>
+            </section>
+          )}
+          {!!profile.profile?.languages.length && (
+            <section>
+              <h3>Languages</h3>
+              <p>{profile.profile.languages.join(", ")}</p>
+            </section>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function notificationLabel(type: string): string {
   const labels: Record<string, string> = {
     ACTIVITY_JOIN_REQUEST: "Someone requested to join your activity",
@@ -1251,6 +1387,7 @@ function notificationLabel(type: string): string {
     ACTIVITY_PUBLISHED_AFTER_VERIFICATION:
       "Your held activity is now published",
     NEW_MESSAGE: "You received a new activity message",
+    ACCOUNT_SUSPENDED: "Your account was suspended",
   };
   return labels[type] ?? "You have a new account notification";
 }
@@ -1262,9 +1399,13 @@ function AuthDialog({
   onClose: () => void;
   onSignedIn: (token: string, user: ApiUser) => Promise<void>;
 }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot" | "reset">(
+    "login",
+  );
   const [identifier, setIdentifier] = useState("");
   const [email, setEmail] = useState("");
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetToken, setResetToken] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
@@ -1274,6 +1415,7 @@ function AuthDialog({
   const [phone, setPhone] = useState("");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -1290,6 +1432,23 @@ function AuthDialog({
       if (mode === "login") {
         const session = await api.login(identifier, password);
         await onSignedIn(session.accessToken, session.user);
+        return;
+      }
+      if (mode === "forgot") {
+        const result = await api.requestPasswordReset(resetEmail);
+        setNotice(result.notice);
+        setResetToken(result.resetToken ?? "");
+        setMode("reset");
+        return;
+      }
+      if (mode === "reset") {
+        await api.resetPassword(resetToken, password);
+        setMode("login");
+        setPassword("");
+        setResetToken("");
+        setNotice(
+          "Your password has been reset. Sign in with your new password.",
+        );
         return;
       }
 
@@ -1332,8 +1491,16 @@ function AuthDialog({
       >
         <div className="create-head">
           <div>
-            <div className="eyebrow">GATHERWELL ACCOUNT</div>
-            <h2>{mode === "login" ? "Welcome back" : "Create your account"}</h2>
+            <div className="eyebrow">ANVESHA ACCOUNT</div>
+            <h2>
+              {mode === "login"
+                ? "Welcome back"
+                : mode === "register"
+                  ? "Create your account"
+                  : mode === "forgot"
+                    ? "Reset your password"
+                    : "Choose a new password"}
+            </h2>
           </div>
           <button
             className="modal-close inline-close"
@@ -1346,6 +1513,11 @@ function AuthDialog({
         {error && (
           <p className="form-error" role="alert">
             {error}
+          </p>
+        )}
+        {notice && (
+          <p className="api-info-message" role="status">
+            {notice}
           </p>
         )}
         <form className="auth-form" onSubmit={(event) => void submit(event)}>
@@ -1376,35 +1548,68 @@ function AuthDialog({
               </label>
             </>
           )}
-          <label>
-            {mode === "login" ? "Email or username" : "Email"}
-            <input
-              required
-              type={mode === "login" ? "text" : "email"}
-              value={mode === "login" ? identifier : email}
-              onChange={(event) =>
-                mode === "login"
-                  ? setIdentifier(event.target.value)
-                  : setEmail(event.target.value)
-              }
-              autoComplete={mode === "login" ? "username" : "email"}
-              placeholder={mode === "login" ? "Email or username" : undefined}
-            />
-          </label>
-          <label>
-            Password
-            <input
-              required
-              type="password"
-              minLength={12}
-              maxLength={128}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete={
-                mode === "login" ? "current-password" : "new-password"
-              }
-            />
-          </label>
+          {mode === "forgot" ? (
+            <label>
+              Email address
+              <input
+                required
+                type="email"
+                maxLength={254}
+                value={resetEmail}
+                onChange={(event) => setResetEmail(event.target.value)}
+                autoComplete="email"
+              />
+            </label>
+          ) : (
+            mode !== "reset" && (
+              <label>
+                {mode === "login" ? "Email or username" : "Email"}
+                <input
+                  required
+                  type={mode === "login" ? "text" : "email"}
+                  value={mode === "login" ? identifier : email}
+                  onChange={(event) =>
+                    mode === "login"
+                      ? setIdentifier(event.target.value)
+                      : setEmail(event.target.value)
+                  }
+                  autoComplete={mode === "login" ? "username" : "email"}
+                  placeholder={
+                    mode === "login" ? "Email or username" : undefined
+                  }
+                />
+              </label>
+            )
+          )}
+          {mode === "reset" && (
+            <label>
+              Reset token
+              <input
+                required
+                minLength={20}
+                maxLength={200}
+                value={resetToken}
+                onChange={(event) => setResetToken(event.target.value)}
+                autoComplete="one-time-code"
+              />
+            </label>
+          )}
+          {(mode === "login" || mode === "register" || mode === "reset") && (
+            <label>
+              {mode === "reset" ? "New password" : "Password"}
+              <input
+                required
+                type="password"
+                minLength={12}
+                maxLength={128}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete={
+                  mode === "login" ? "current-password" : "new-password"
+                }
+              />
+            </label>
+          )}
           {mode === "register" && (
             <>
               <label>
@@ -1471,20 +1676,52 @@ function AuthDialog({
               ? "Please wait…"
               : mode === "login"
                 ? "Sign in"
-                : "Create account"}
+                : mode === "register"
+                  ? "Create account"
+                  : mode === "forgot"
+                    ? "Send reset instructions"
+                    : "Reset password"}
           </button>
         </form>
-        <button
-          className="auth-mode-toggle"
-          onClick={() => {
-            setMode((current) => (current === "login" ? "register" : "login"));
-            setError("");
-          }}
-        >
-          {mode === "login"
-            ? "New here? Create an account"
-            : "Already registered? Sign in"}
-        </button>
+        {mode === "login" && (
+          <button
+            className="auth-mode-toggle"
+            onClick={() => {
+              setMode("forgot");
+              setError("");
+              setNotice("");
+            }}
+          >
+            Forgot password?
+          </button>
+        )}
+        {mode === "login" || mode === "register" ? (
+          <button
+            className="auth-mode-toggle"
+            onClick={() => {
+              setMode((current) =>
+                current === "login" ? "register" : "login",
+              );
+              setError("");
+              setNotice("");
+            }}
+          >
+            {mode === "login"
+              ? "New here? Create an account"
+              : "Already registered? Sign in"}
+          </button>
+        ) : (
+          <button
+            className="auth-mode-toggle"
+            onClick={() => {
+              setMode("login");
+              setError("");
+              setNotice("");
+            }}
+          >
+            Back to sign in
+          </button>
+        )}
       </section>
     </div>
   );
@@ -1634,7 +1871,7 @@ function HomePage({
               </div>
               <div className="plan-details">
                 <strong>{activities.length} published activities</strong>
-                <span>Loaded from your Anvesha API.</span>
+                <span>Start your Anvesha.</span>
               </div>
             </div>
             <Link to="/activities" className="full-card-link">
@@ -1763,7 +2000,9 @@ function MapCanvas({
     );
     void Promise.all(
       missingActivities.map(async (activity) => {
-        const { results } = await api.searchLocations(activity.neighborhood);
+        const { results } = await api.searchLocations(
+          [activity.neighborhood, location].filter(Boolean).join(", "),
+        );
         const result = results[0];
         return result
           ? ([
@@ -1793,7 +2032,7 @@ function MapCanvas({
     return () => {
       active = false;
     };
-  }, [missingCoordinatesKey]);
+  }, [location, missingCoordinatesKey]);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -2181,7 +2420,6 @@ function ExplorePage({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <span className="search-shortcut">⌘ K</span>
       </div>
       {filtersOpen && (
         <div className="filter-panel">
@@ -2276,10 +2514,7 @@ function ExplorePage({
             </div>
           </div>
           <MapCanvas
-            location={
-              [filtered[0]?.neighborhood, city].filter(Boolean).join(", ") ||
-              "Bengaluru"
-            }
+            location={city || "Bengaluru"}
             activities={filtered.slice(0, 8)}
             onSelect={onSelect}
           />
@@ -2593,6 +2828,8 @@ function RequestReviewPage({
   const [busyRequestId, setBusyRequestId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [viewingProfile, setViewingProfile] =
+    useState<ProfilePreviewData | null>(null);
 
   useEffect(() => {
     if (!accessToken || !activityId) {
@@ -2678,6 +2915,7 @@ function RequestReviewPage({
   }
 
   return (
+    <>
     <section className="request-review-page">
       <PageHeading
         eyebrow="ACTIVITY REQUEST"
@@ -2755,18 +2993,26 @@ function RequestReviewPage({
                 return (
                   <article className="request-profile" key={joinRequest.id}>
                     <header className="request-profile-heading">
-                      <span className="avatar">
-                        {initials(joinRequest.user.fullName)}
-                      </span>
-                      <div>
-                        <h3>{joinRequest.user.fullName}</h3>
-                        <p>
-                          @{joinRequest.user.username} ·{" "}
-                          {[joinRequest.user.city, joinRequest.user.country]
-                            .filter(Boolean)
-                            .join(", ") || "Location not provided"}
-                        </p>
-                      </div>
+                      <button
+                        className="request-profile-trigger"
+                        type="button"
+                        onClick={() => setViewingProfile(joinRequest.user)}
+                        aria-label={`View ${joinRequest.user.fullName}'s profile`}
+                      >
+                        <ProfileAvatar
+                          name={joinRequest.user.fullName}
+                          picture={profile?.profilePicture}
+                        />
+                        <span>
+                          <strong>{joinRequest.user.fullName}</strong>
+                          <small>
+                            @{joinRequest.user.username} ·{" "}
+                            {[joinRequest.user.city, joinRequest.user.country]
+                              .filter(Boolean)
+                              .join(", ") || "Location not provided"}
+                          </small>
+                        </span>
+                      </button>
                       <span
                         className={`request-verification ${verified ? "verified" : ""}`}
                       >
@@ -2867,6 +3113,13 @@ function RequestReviewPage({
         </p>
       )}
     </section>
+    {viewingProfile && (
+      <ProfilePreviewDialog
+        profile={viewingProfile}
+        onClose={() => setViewingProfile(null)}
+      />
+    )}
+    </>
   );
 }
 
@@ -3605,6 +3858,8 @@ function CreateActivityModal({
                   selectLocation({
                     name: result.city,
                     label: result.label,
+                    city: result.city,
+                    country: result.country,
                     latitude: result.latitude,
                     longitude: result.longitude,
                     type: "locality",
@@ -3998,6 +4253,8 @@ function MessagesPage({
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [viewingProfile, setViewingProfile] =
+    useState<ProfilePreviewData | null>(null);
   useEffect(() => {
     if (!accessToken) {
       setConversations([]);
@@ -4189,10 +4446,27 @@ function MessagesPage({
                   aria-label="Activity participants"
                 >
                   {selected.participants.map((participant) => (
-                    <article className="chat-member" key={participant.userId}>
-                      <span className="avatar avatar-small">
-                        {initials(participant.fullName)}
-                      </span>
+                    <button
+                      className="chat-member chat-member-button"
+                      key={participant.userId}
+                      type="button"
+                      onClick={() =>
+                        setViewingProfile({
+                          id: participant.userId,
+                          fullName: participant.fullName,
+                          username: participant.username,
+                          city: participant.city,
+                          country: participant.country,
+                          profile: participant.profile,
+                        })
+                      }
+                      aria-label={`View ${participant.fullName}'s profile`}
+                    >
+                      <ProfileAvatar
+                        name={participant.fullName}
+                        picture={participant.profile?.profilePicture}
+                        className="avatar-small"
+                      />
                       <div>
                         <strong>
                           {participant.fullName}
@@ -4208,12 +4482,16 @@ function MessagesPage({
                           <small>{participant.profile.bio}</small>
                         )}
                       </div>
-                    </article>
+                    </button>
                   ))}
                 </div>
                 <div className="chat-messages">
                   {messages.map((message) => {
                     const outgoing = message.senderId === user.id;
+                    const sender = selected.participants.find(
+                      (participant) =>
+                        participant.userId === message.senderId,
+                    );
                     return (
                       <div
                         className={`message-row ${outgoing ? "outgoing-row" : ""}`}
@@ -4224,11 +4502,29 @@ function MessagesPage({
                             outgoing ? "outgoing-message" : "incoming-message"
                           }
                         >
-                          {!outgoing && (
-                            <span className="message-author">
-                              {message.senderUsername}
-                            </span>
-                          )}
+                          {!outgoing &&
+                            (sender ? (
+                              <button
+                                className="message-author profile-message-link"
+                                type="button"
+                                onClick={() =>
+                                  setViewingProfile({
+                                    id: sender.userId,
+                                    fullName: sender.fullName,
+                                    username: sender.username,
+                                    city: sender.city,
+                                    country: sender.country,
+                                    profile: sender.profile,
+                                  })
+                                }
+                              >
+                                {message.senderUsername}
+                              </button>
+                            ) : (
+                              <span className="message-author">
+                                {message.senderUsername}
+                              </span>
+                            ))}
                           <p>{message.body}</p>
                           <small>
                             {new Date(message.createdAt).toLocaleTimeString()}
@@ -4266,6 +4562,12 @@ function MessagesPage({
             )}
           </div>
         </div>
+      )}
+      {viewingProfile && (
+        <ProfilePreviewDialog
+          profile={viewingProfile}
+          onClose={() => setViewingProfile(null)}
+        />
       )}
     </>
   );
@@ -4655,6 +4957,7 @@ function ProfilePage({
     country: string;
     bio: string;
     interests: string[];
+    profilePicture: string | null;
   }) => Promise<void>;
   onSignIn: () => void;
   onSubmitVerification: (
@@ -4669,6 +4972,9 @@ function ProfilePage({
   const [bio, setBio] = useState(user?.profile?.bio ?? "");
   const [interests, setInterests] = useState(
     user?.profile?.interests.join(", ") ?? "",
+  );
+  const [profilePicture, setProfilePicture] = useState(
+    user?.profile?.profilePicture ?? null,
   );
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -4706,6 +5012,7 @@ function ProfilePage({
     setCountry(user?.country ?? "");
     setBio(user?.profile?.bio ?? "");
     setInterests(user?.profile?.interests.join(", ") ?? "");
+    setProfilePicture(user?.profile?.profilePicture ?? null);
   }, [user]);
   useEffect(() => {
     if (!accessToken || isAdmin) {
@@ -4744,6 +5051,7 @@ function ProfilePage({
           .split(",")
           .map((interest) => interest.trim())
           .filter(Boolean),
+        profilePicture,
       });
       setEditing(false);
     } catch (cause) {
@@ -4880,13 +5188,71 @@ function ProfilePage({
                 disabled={!editing}
               />
             </label>
+            <div className="profile-picture-editor">
+              <span>Profile picture</span>
+              <div className="profile-picture-preview-wrap">
+                <ProfileAvatar
+                  name={fullName}
+                  picture={profilePicture}
+                  className="profile-picture-edit-preview"
+                />
+                {editing && profilePicture && (
+                  <button
+                    className="text-link"
+                    type="button"
+                    onClick={() => setProfilePicture(null)}
+                  >
+                    Remove picture
+                  </button>
+                )}
+              </div>
+              {editing && (
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label="Upload profile picture"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    if (
+                      !["image/jpeg", "image/png", "image/webp"].includes(
+                        file.type,
+                      ) ||
+                      file.size > 300 * 1024
+                    ) {
+                      setError(
+                        "Choose a JPEG, PNG, or WebP profile picture no larger than 300 KB.",
+                      );
+                      event.target.value = "";
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === "string") {
+                        setProfilePicture(reader.result);
+                        setError("");
+                      }
+                    };
+                    reader.onerror = () =>
+                      setError("The profile picture could not be read.");
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              )}
+              <small>JPEG, PNG, or WebP, up to 300 KB.</small>
+            </div>
             <div className="profile-edit-actions">
               {editing ? (
                 <>
                   <button
                     className="button button-outline"
                     type="button"
-                    onClick={() => setEditing(false)}
+                    onClick={() => {
+                      setProfilePicture(
+                        user.profile?.profilePicture ?? null,
+                      );
+                      setEditing(false);
+                    }}
                   >
                     Cancel
                   </button>
@@ -5043,17 +5409,75 @@ function NeighborhoodDialog({
   onClose: () => void;
   onSave: (city: string, country: string) => Promise<void>;
 }) {
-  const [city, setCity] = useState(user.city ?? "");
-  const [country, setCountry] = useState(user.country ?? "");
+  const [locationQuery, setLocationQuery] = useState(user.city ?? "");
+  const [locationResults, setLocationResults] = useState<ApiLocationResult[]>(
+    [],
+  );
+  const [locationSearching, setLocationSearching] = useState(false);
+  const [locationSearchComplete, setLocationSearchComplete] = useState(false);
+  const [locationSearchError, setLocationSearchError] = useState("");
+  const [selectedLocation, setSelectedLocation] =
+    useState<ApiLocationResult | null>(null);
+  const locationSearchSequence = useRef(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  async function searchPlaces() {
+    const query = locationQuery.trim();
+    if (query.length < 2) {
+      setLocationResults([]);
+      setLocationSearching(false);
+      setLocationSearchComplete(false);
+      setLocationSearchError("Enter at least two characters to search.");
+      return;
+    }
+    const sequence = ++locationSearchSequence.current;
+    setLocationResults([]);
+    setLocationSearching(true);
+    setLocationSearchComplete(false);
+    setLocationSearchError("");
+    try {
+      const { results } = await api.searchLocations(query);
+      if (sequence === locationSearchSequence.current) {
+        setLocationResults(results);
+        setLocationSearchComplete(true);
+      }
+    } catch (cause) {
+      if (sequence === locationSearchSequence.current) {
+        setLocationResults([]);
+        setLocationSearchComplete(true);
+        setLocationSearchError(
+          cause instanceof Error
+            ? cause.message
+            : "Places could not be searched.",
+        );
+      }
+    } finally {
+      if (sequence === locationSearchSequence.current)
+        setLocationSearching(false);
+    }
+  }
+
+  function selectLocation(result: ApiLocationResult) {
+    locationSearchSequence.current += 1;
+    setLocationQuery(result.label);
+    setSelectedLocation(result);
+    setLocationResults([]);
+    setLocationSearching(false);
+    setLocationSearchComplete(false);
+    setLocationSearchError("");
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!selectedLocation) {
+      setError("Search for your location and choose a matching result.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      await onSave(city.trim(), country.trim());
+      await onSave(selectedLocation.city, selectedLocation.country);
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -5098,44 +5522,133 @@ function NeighborhoodDialog({
           onSubmit={(event) => void submit(event)}
         >
           <p>
-            Choose the city and country used to personalize nearby activity
-            suggestions. Your exact location is not requested.
+            Search for your city or neighborhood and choose a matching result.
+            This location personalizes nearby activity suggestions; your exact
+            location is not requested.
           </p>
           {error && (
             <p className="form-error" role="alert">
               {error}
             </p>
           )}
-          <label>
-            City or neighborhood
-            <input
-              required
-              minLength={2}
-              maxLength={100}
-              autoFocus
-              value={city}
-              onChange={(event) => setCity(event.target.value)}
-              placeholder="e.g. Bengaluru"
-            />
-          </label>
-          <label>
-            Country
-            <input
-              required
-              minLength={2}
-              maxLength={80}
-              value={country}
-              onChange={(event) => setCountry(event.target.value)}
-              placeholder="e.g. India"
-            />
-          </label>
+          <div className="location-search-controls">
+            <label>
+              City or neighborhood
+              <input
+                required
+                minLength={2}
+                maxLength={100}
+                autoFocus
+                value={locationQuery}
+                onChange={(event) => {
+                  locationSearchSequence.current += 1;
+                  setLocationQuery(event.target.value);
+                  setSelectedLocation(null);
+                  setLocationResults([]);
+                  setLocationSearching(false);
+                  setLocationSearchComplete(false);
+                  setLocationSearchError("");
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void searchPlaces();
+                  }
+                }}
+                placeholder="e.g. Indiranagar, Bengaluru"
+              />
+            </label>
+            <button
+              type="button"
+              className="button button-outline location-search-button"
+              onClick={() => void searchPlaces()}
+              disabled={locationSearching || locationQuery.trim().length < 2}
+            >
+              <Search size={15} />
+              {locationSearching ? "Searching…" : "Search places"}
+            </button>
+          </div>
+          <div className="location-search-meta" aria-live="polite">
+            Search places via{" "}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+            >
+              OpenStreetMap contributors
+            </a>
+            ; search text is sent to them.
+            {locationSearching && " Searching places…"}
+          </div>
+          {locationSearchComplete &&
+            !locationSearchError &&
+            locationResults.length === 0 && (
+              <p className="field-hint" role="status">
+                No matching places found. Try a broader neighborhood or
+                landmark.
+              </p>
+            )}
+          {locationSearchError && (
+            <p className="field-hint field-error" role="alert">
+              {locationSearchError}
+            </p>
+          )}
+          {locationResults.length > 0 && (
+            <div
+              className="location-search-results"
+              role="region"
+              aria-label="Matching places"
+            >
+              {locationResults.map((result) => (
+                <button
+                  type="button"
+                  key={`${result.latitude}-${result.longitude}-${result.name}`}
+                  onClick={() => selectLocation(result)}
+                  disabled={!result.country}
+                  title={
+                    result.country
+                      ? undefined
+                      : "This result does not include a country."
+                  }
+                >
+                  <MapPin size={16} />
+                  <span>
+                    <strong>{result.name}</strong>
+                    <small>{result.label}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {selectedLocation && (
+            <div className="location-preview" role="status">
+              <MapPin size={19} />
+              <div>
+                <strong>Selected location</strong>
+                <span>
+                  {selectedLocation.city}, {selectedLocation.country}
+                </span>
+              </div>
+              <Check size={18} />
+            </div>
+          )}
           <LocateMeControl
             onLocation={(result) => {
-              setCity(result.city);
-              setCountry(result.country);
+              selectLocation({
+                name: result.city,
+                label: result.label,
+                city: result.city,
+                country: result.country,
+                latitude: result.latitude,
+                longitude: result.longitude,
+                type: "locality",
+              });
             }}
           />
-          <button className="button button-primary" disabled={busy}>
+          <button
+            className="button button-primary"
+            disabled={busy || !selectedLocation}
+          >
             {busy ? "Saving…" : "Save neighborhood"}
           </button>
         </form>

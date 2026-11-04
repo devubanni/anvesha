@@ -8,6 +8,8 @@ Anvesha is a responsive activity-discovery and participation platform. It pairs 
 
 - Responsive dashboard, activity discovery with category/search/price/availability filters, activity details, join-request form, activity draft wizard, authenticated activity list, chat, safety center, policies, profile, and provider-status wallet surface.
 - Express API with consistent response envelopes, input validation, JWT access tokens, rotating opaque refresh tokens in HTTP-only cookies, Argon2id passwords, immediate sign-in after registration without email verification, rate limits, security headers, and role checks.
+- Password reset uses single-use, expiring tokens. Since email delivery is not configured, development returns the reset token to the reset form; production reports that the email provider is unavailable instead of claiming a reset email was sent.
+- Community members can upload an encrypted JPEG, PNG, or WebP profile picture (up to 300 KB). Hosts can open requester profiles from join requests, and accepted participants can open profiles from chat.
 - MongoDB schema for accounts, activity lifecycle and group capacity, requests/matches, conversations/messages, verification, safety reports, blocks, reviews, notifications, audit entries, and payment ledger metadata.
 - Transactional request acceptance checks the slot limit and writes the participant, match, and audit event together.
 - Encrypted government-proof/selfie submission with administrator review, provider boundaries for payments/calling, OpenStreetMap-backed place suggestions, and exact-location-free activity responses.
@@ -79,7 +81,10 @@ Password for each seeded account: `AnveshaDemo!2025`
 
 Sign in with either the listed email address or username. Administrator tools
 are available only to the seeded administrator account and other accounts
-explicitly assigned the `ADMIN` role by an operator.
+explicitly assigned the `ADMIN` role by an operator. User suspension records
+the reason, disables the user's activities and messaging without deleting
+them, and can be reversed by restoring the account. Admin account deletion is
+a soft delete that retains linked records.
 
 The seeded host account is pre-verified solely as a local demo fixture. New accounts must upload a government proof image and selfie and wait for an administrator decision before participating. Paid examples deliberately remain drafts and cannot be discovered or joined while a real payment provider is unavailable; no fake payment transactions are seeded. Synthetic reports are development fixtures, not real user complaints. These credentials and fixture records are for local development/test only and must never be used in production.
 
@@ -103,6 +108,8 @@ The frontend demo is intentionally available without paid third-party credential
 ## Database commands
 
 MongoDB has no Prisma SQL migration history. `npm run db:push` updates collections and indexes from `backend/prisma/schema.prisma`; review schema changes and back up production data before applying them.
+
+The Anvesha rename changes the development MongoDB default database name. Existing local data remains in the previous default database; migrate or restore it before switching an existing installation's `DATABASE_URL`. Existing sessions may require users to sign in again because the JWT issuer/audience and refresh-cookie name are now Anvesha-specific.
 
 ## Production build
 

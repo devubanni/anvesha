@@ -21,6 +21,8 @@ const resultSchema = z
 type LocationResult = {
   name: string;
   label: string;
+  city: string;
+  country: string;
   latitude: number;
   longitude: number;
   type: string;
@@ -291,10 +293,24 @@ locationsRouter.get(
           return [];
         const name =
           place.name?.trim() || place.display_name.split(",")[0]?.trim() || "";
+        const address = place.address ?? {};
+        const city =
+          [
+            address.city,
+            address.town,
+            address.village,
+            address.municipality,
+            address.county,
+          ].find((value): value is string => typeof value === "string") ??
+          name;
+        const country =
+          typeof address.country === "string" ? address.country.trim() : "";
         return [
           {
             name: name.slice(0, 100),
             label: areaLabel(name, place.address, place.display_name),
+            city: city.slice(0, 100),
+            country: country.slice(0, 80),
             latitude,
             longitude,
             type: place.type ?? "place",

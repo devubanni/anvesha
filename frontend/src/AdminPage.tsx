@@ -291,20 +291,33 @@ export function AdminPage({
       <div className="admin-metrics">
         {(
           [
-            ["Users", metrics?.totalUsers],
-            ["Activities", metrics?.totalActivities],
-            ["Published / active", metrics?.activeActivities],
-            ["Pending requests", metrics?.pendingRequests],
-            ["Open reports", metrics?.reports],
-            ["Pending verification", metrics?.pendingVerification],
-            ["Payment records", metrics?.paymentRecords],
-            ["Open disputes", metrics?.disputes],
+            ["Users", metrics?.totalUsers, "Users"],
+            ["Activities", metrics?.totalActivities, "Activities"],
+            ["Published / active", metrics?.activeActivities, "Activities"],
+            ["Pending requests", metrics?.pendingRequests, "Activities"],
+            ["Open reports", metrics?.reports, "Reports"],
+            [
+              "Pending verification",
+              metrics?.pendingVerification,
+              "Verifications",
+            ],
+            ["Payment records", metrics?.paymentRecords, "Payments"],
+            ["Open disputes", metrics?.disputes, "Payments"],
           ] as const
-        ).map(([label, value]) => (
-          <article className="admin-metric" key={label}>
+        ).map(([label, value, targetTab]) => (
+          <button
+            className="admin-metric"
+            key={label}
+            onClick={() => {
+              setTab(targetTab);
+              setPage(1);
+              setSearchParams({ tab: targetTab });
+            }}
+            aria-label={`Open ${targetTab}: ${label}`}
+          >
             <span>{label}</span>
             <strong>{value ?? "—"}</strong>
-          </article>
+          </button>
         ))}
       </div>
       <div className="admin-toolbar">
@@ -404,6 +417,9 @@ export function AdminPage({
                   <td>
                     {item.role}
                     <small>{item.status}</small>
+                    {item.suspensionReason && (
+                      <small>Reason: {item.suspensionReason}</small>
+                    )}
                   </td>
                   <td>
                     {[item.city, item.country].filter(Boolean).join(", ") ||
@@ -429,24 +445,49 @@ export function AdminPage({
                         <Eye size={14} /> View profile
                       </button>
                       {item.role !== "ADMIN" && (
-                        <button
-                          className="admin-row-button"
-                          disabled={busyId === item.id}
-                          onClick={() =>
-                            void runAction(item.id, () =>
-                              api.adminUserAction(
-                                token,
-                                item.id,
-                                item.status === "SUSPENDED"
-                                  ? "restore"
-                                  : "suspend",
-                                reason.trim(),
-                              ),
-                            )
-                          }
-                        >
-                          {item.status === "SUSPENDED" ? "Restore" : "Suspend"}
-                        </button>
+                        <>
+                          <button
+                            className="admin-row-button"
+                            disabled={busyId === item.id}
+                            onClick={() =>
+                              void runAction(item.id, () =>
+                                api.adminUserAction(
+                                  token,
+                                  item.id,
+                                  item.status === "SUSPENDED"
+                                    ? "restore"
+                                    : "suspend",
+                                  reason.trim(),
+                                ),
+                              )
+                            }
+                          >
+                            {item.status === "SUSPENDED"
+                              ? "Restore"
+                              : "Suspend"}
+                          </button>
+                          <button
+                            className="admin-row-button admin-delete-button"
+                            disabled={busyId === item.id}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Delete ${item.fullName}'s account? The account and its activities will be disabled; records will be retained.`,
+                                )
+                              ) {
+                                void runAction(item.id, () =>
+                                  api.adminDeleteUser(
+                                    token,
+                                    item.id,
+                                    reason.trim(),
+                                  ),
+                                );
+                              }
+                            }}
+                          >
+                            Delete account
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>

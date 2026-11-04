@@ -7,6 +7,8 @@ import {
   loginAccount,
   refreshCookieName,
   registerAccount,
+  requestPasswordReset,
+  resetPassword,
   revokeRefreshToken,
   rotateRefreshToken,
   setRefreshCookie,
@@ -14,6 +16,10 @@ import {
 } from "../services/auth.js";
 import { ApiError } from "../utils/errors.js";
 import { success } from "../utils/responses.js";
+import {
+  encryptSensitiveValue,
+  withDecryptedProfilePicture,
+} from "../utils/crypto.js";
 
 export const authRouter = Router();
 
@@ -110,6 +116,37 @@ authRouter.post("/login", async (request, response, next) => {
   }
 });
 
+authRouter.post("/forgot-password", async (request, response, next) => {
+  try {
+    const { email } = z
+      .object({ email: z.string().trim().email().max(254) })
+      .parse(request.body);
+    const result = await requestPasswordReset(email);
+    success(response, {
+      notice:
+        "If an eligible account exists, password reset instructions are ready.",
+      ...(result.resetToken ? { resetToken: result.resetToken } : {}),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.post("/reset-password", async (request, response, next) => {
+  try {
+    const { token, password } = z
+      .object({
+        token: z.string().min(20).max(200),
+        password: z.string().min(12).max(128),
+      })
+      .parse(request.body);
+    await resetPassword(token, password);
+    success(response, { passwordReset: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 authRouter.post("/refresh", async (request, response, next) => {
   try {
     const refreshToken = request.cookies?.[refreshCookieName];
@@ -166,6 +203,7 @@ authRouter.get(
               interests: true,
               skills: true,
               languages: true,
+              profilePictureCiphertext: true,
               reliabilityScore: true,
               completedActivityCount: true,
               cancellationRate: true,
@@ -180,7 +218,14 @@ authRouter.get(
           "User profile was not found.",
         );
 
-      success(response, { user });
+      success(response, {
+        user: {
+          ...user,
+          profile: user.profile
+            ? withDecryptedProfilePicture(user.profile)
+            : null,
+        },
+      });
     } catch (error) {
       next(error);
     }
@@ -199,6 +244,12 @@ authRouter.patch(
           country: z.string().trim().min(2).max(80),
           bio: z.string().trim().max(500),
           interests: z.array(z.string().trim().min(1).max(40)).max(20),
+          profilePicture: z
+            .string()
+            .max(420_000)
+            .refine(isValidProfilePicture, "Choose a valid image under 300 KB.")
+            .nullable()
+            .optional(),
         })
         .parse(request.body);
       const user = await prisma.$transaction(async (tx) => {
@@ -225,16 +276,37 @@ authRouter.patch(
             userId: request.auth!.userId,
             bio: input.bio,
             interests: input.interests,
+            ...(input.profilePicture !== undefined
+              ? {
+                  profilePictureCiphertext: input.profilePicture
+                    ? encryptSensitiveValue(input.profilePicture)
+                    : null,
+                }
+              : {}),
           },
-          update: { bio: input.bio, interests: input.interests },
+          update: {
+            bio: input.bio,
+            interests: input.interests,
+            ...(input.profilePicture !== undefined
+              ? {
+                  profilePictureCiphertext: input.profilePicture
+                    ? encryptSensitiveValue(input.profilePicture)
+                    : null,
+                }
+              : {}),
+          },
           select: {
             bio: true,
             interests: true,
+            profilePictureCiphertext: true,
             reliabilityScore: true,
             completedActivityCount: true,
           },
         });
-        return { ...updated, profile };
+        return {
+          ...updated,
+          profile: withDecryptedProfilePicture(profile),
+        };
       });
       success(response, { user });
     } catch (error) {
@@ -242,3 +314,18 @@ authRouter.patch(
     }
   },
 );
+
+function isValidProfilePicture(dataUrl: string): boolean {
+  const match =
+    /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(
+      dataUrl,
+    );
+  if (!match) return false;
+  const encoded = match[1];
+  const image = Buffer.from(encoded, "base64");
+  return (
+    image.length > 0 &&
+    image.length <= 300 * 1024 &&
+    image.toString("base64") === encoded
+  );
+}

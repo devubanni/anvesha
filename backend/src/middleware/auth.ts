@@ -21,8 +21,8 @@ export async function requireAuth(
   try {
     const claims = jwt.verify(authorization.slice(7), env.JWT_ACCESS_SECRET, {
       algorithms: ["HS256"],
-      issuer: "gatherwell-api",
-      audience: "gatherwell-client",
+      issuer: "anvesha-api",
+      audience: "anvesha-client",
     }) as jwt.JwtPayload;
     if (typeof claims.sub !== "string") {
       throw new ApiError(401, "INVALID_TOKEN", "Your session is invalid.");

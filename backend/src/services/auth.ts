@@ -7,10 +7,11 @@ import {
   encryptSensitiveValue,
   hashToken,
   newOpaqueToken,
+  withDecryptedProfilePicture,
 } from "../utils/crypto.js";
 import { ApiError } from "../utils/errors.js";
 
-const refreshCookieName = "gatherwell_refresh";
+const refreshCookieName = "anvesha_refresh";
 const authenticatedUserSelect = {
   id: true,
   email: true,
@@ -24,6 +25,7 @@ const authenticatedUserSelect = {
     select: {
       bio: true,
       interests: true,
+      profilePictureCiphertext: true,
       reliabilityScore: true,
       completedActivityCount: true,
     },
@@ -169,6 +171,7 @@ export async function loginAccount(
       ...authenticatedUserSelect,
       passwordHash: true,
       deletedAt: true,
+      suspensionReason: true,
     },
   });
   if (
@@ -183,7 +186,13 @@ export async function loginAccount(
     );
   }
   if (user.status === "SUSPENDED") {
-    throw new ApiError(403, "ACCOUNT_SUSPENDED", "This account is suspended.");
+    throw new ApiError(
+      403,
+      "ACCOUNT_SUSPENDED",
+      user.suspensionReason
+        ? `This account is suspended. Reason: ${user.suspensionReason}`
+        : "This account is suspended. Contact support for more information.",
+    );
   }
   const { accessToken, refreshToken } = await createSession(
     user.id,
@@ -195,6 +204,108 @@ export async function loginAccount(
     accessToken,
     refreshToken,
   };
+}
+
+export async function requestPasswordReset(email: string) {
+  if (env.NODE_ENV !== "development") {
+    throw new ApiError(
+      503,
+      "PASSWORD_RESET_UNAVAILABLE",
+      "Password reset email delivery is not configured.",
+    );
+  }
+
+  const user = await prisma.user.findFirst({
+    where: {
+      email: email.toLowerCase(),
+      status: { not: "SUSPENDED" },
+      OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }],
+    },
+    select: { id: true },
+  });
+  if (!user) return { resetToken: undefined };
+
+  const resetToken = newOpaqueToken();
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.passwordResetToken.updateMany({
+      where: {
+        userId: user.id,
+        OR: [{ consumedAt: null }, { consumedAt: { isSet: false } }],
+      },
+      data: { consumedAt: now },
+    });
+    await tx.passwordResetToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashToken(resetToken),
+        expiresAt: new Date(now.getTime() + 30 * 60 * 1000),
+      },
+    });
+  });
+  return { resetToken };
+}
+
+export async function resetPassword(token: string, password: string) {
+  const passwordResetToken = await prisma.passwordResetToken.findUnique({
+    where: { tokenHash: hashToken(token) },
+    include: { user: { select: { id: true, status: true, deletedAt: true } } },
+  });
+  const now = new Date();
+  if (
+    !passwordResetToken ||
+    passwordResetToken.consumedAt ||
+    passwordResetToken.expiresAt <= now ||
+    passwordResetToken.user.status === "SUSPENDED" ||
+    passwordResetToken.user.deletedAt
+  ) {
+    throw new ApiError(
+      400,
+      "PASSWORD_RESET_TOKEN_INVALID",
+      "This password reset link is invalid or expired.",
+    );
+  }
+
+  const passwordHash = await argon2.hash(password, {
+    type: argon2.argon2id,
+  });
+  await prisma.$transaction(async (tx) => {
+    const consumed = await tx.passwordResetToken.updateMany({
+      where: {
+        id: passwordResetToken.id,
+        OR: [{ consumedAt: null }, { consumedAt: { isSet: false } }],
+        expiresAt: { gt: now },
+      },
+      data: { consumedAt: now },
+    });
+    if (consumed.count !== 1) {
+      throw new ApiError(
+        400,
+        "PASSWORD_RESET_TOKEN_INVALID",
+        "This password reset link is invalid or expired.",
+      );
+    }
+    await tx.user.update({
+      where: { id: passwordResetToken.user.id },
+      data: { passwordHash },
+    });
+    await tx.authSession.updateMany({
+      where: {
+        userId: passwordResetToken.user.id,
+        OR: [{ revokedAt: null }, { revokedAt: { isSet: false } }],
+      },
+      data: { revokedAt: now },
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: passwordResetToken.user.id,
+        action: "PASSWORD_RESET_COMPLETED",
+        targetType: "USER",
+        targetId: passwordResetToken.user.id,
+        metadata: {},
+      },
+    });
+  });
 }
 
 function toAuthenticatedUser(
@@ -209,7 +320,7 @@ function toAuthenticatedUser(
     country: user.country,
     status: user.status,
     role: user.role,
-    profile: user.profile,
+    profile: user.profile ? withDecryptedProfilePicture(user.profile) : null,
   };
 }
 
@@ -361,8 +472,8 @@ function createAccessToken(userId: string, role: string) {
   return jwt.sign({ role }, env.JWT_ACCESS_SECRET, {
     subject: userId,
     expiresIn: env.ACCESS_TOKEN_TTL_SECONDS,
-    issuer: "gatherwell-api",
-    audience: "gatherwell-client",
+    issuer: "anvesha-api",
+    audience: "anvesha-client",
   });
 }
 

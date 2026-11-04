@@ -44,6 +44,18 @@ export function decryptSensitiveValue(value: string): string {
   ]).toString("utf8");
 }
 
+export function withDecryptedProfilePicture<
+  T extends { profilePictureCiphertext: string | null },
+>(profile: T) {
+  const { profilePictureCiphertext, ...publicProfile } = profile;
+  return {
+    ...publicProfile,
+    profilePicture: profilePictureCiphertext
+      ? decryptSensitiveValue(profilePictureCiphertext)
+      : null,
+  };
+}
+
 function encryptionKey(): Buffer {
   const key = Buffer.from(env.PII_ENCRYPTION_KEY, "base64");
   if (key.length === 32) return key;

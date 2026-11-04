@@ -10,7 +10,7 @@ const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .min(1)
-    .default("mongodb://127.0.0.1:27017/gatherwell?replicaSet=rs0"),
+    .default("mongodb://127.0.0.1:27017/anvesha?replicaSet=rs0"),
   JWT_ACCESS_SECRET: z
     .string()
     .min(32)

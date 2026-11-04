@@ -15,6 +15,7 @@
 
 * {
   box-sizing: border-box;
+  transition: all 0.16s ease;
 }
 body {
   margin: 0;
@@ -189,6 +190,9 @@ select:focus-visible {
   width: 21px;
   height: 21px;
   font-size: 12px;
+}
+.profile-photo {
+  object-fit: cover;
 }
 .sidebar-spacer {
   flex: 1;
@@ -1062,6 +1066,37 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 11px;
+}
+.request-profile-trigger {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.request-profile-trigger > span:last-child {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.request-profile-trigger strong {
+  color: #34463b;
+  font-size: 14px;
+}
+.request-profile-trigger small {
+  color: #66746a;
+  font-size: 12px;
+}
+.request-profile-trigger:hover strong,
+.request-profile-trigger:focus-visible strong,
+.profile-message-link:hover {
+  color: #177d59;
+  text-decoration: underline;
 }
 .request-profile-heading > div {
   min-width: 0;
@@ -1992,7 +2027,7 @@ select:focus-visible {
   padding: 0 16px 0 0;
   border: 0;
   color: #78847b;
-  appearance: none;
+
   cursor: pointer;
 }
 .sort-select > svg {
@@ -2329,6 +2364,18 @@ select:focus-visible {
   border-radius: 6px;
   background: #fff;
 }
+.chat-member-button {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-member-button:hover,
+.chat-member-button:focus-visible {
+  border-color: #a9c8b1;
+  background: #f6faf6;
+}
 .chat-member > div {
   min-width: 0;
   display: grid;
@@ -2347,6 +2394,14 @@ select:focus-visible {
 }
 .chat-member small {
   color: #65746a;
+}
+.profile-message-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 .event-verified {
   margin-left: auto;
@@ -3316,6 +3371,78 @@ select:focus-visible {
   grid-template-columns: minmax(0, 1fr) 260px;
   gap: 15px;
   align-items: start;
+}
+.profile-picture-editor {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  color: #55645a;
+  font-size: 12px;
+  font-weight: 600;
+}
+.profile-picture-preview-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.profile-picture-edit-preview {
+  width: 68px;
+  height: 68px;
+  font-size: 18px;
+}
+.profile-picture-editor small {
+  color: #7c8980;
+  font-size: 12px;
+  font-weight: 400;
+}
+.profile-preview-dialog {
+  width: min(520px, calc(100vw - 32px));
+  padding: 24px;
+}
+.profile-preview-heading {
+  padding-right: 30px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.profile-preview-avatar {
+  width: 82px;
+  height: 82px;
+  font-size: 22px;
+}
+.profile-preview-heading h2 {
+  margin: 4px 0;
+  color: #20342b;
+  font: 700 20px "Manrope", sans-serif;
+}
+.profile-preview-heading p {
+  margin: 0;
+  color: #718076;
+  font-size: 12px;
+}
+.profile-preview-details {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.profile-preview-details section {
+  padding: 12px;
+  border: 1px solid #e8ede9;
+  border-radius: 8px;
+  background: #fafbf9;
+}
+.profile-preview-details h3 {
+  margin: 0 0 5px;
+  color: #435449;
+  font-size: 12px;
+}
+.profile-preview-details p {
+  margin: 0;
+  color: #66746a;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 .profile-card {
   overflow: hidden;
@@ -4314,14 +4441,22 @@ select:focus-visible {
   margin-bottom: 22px;
 }
 .admin-metric {
+  width: 100%;
   min-height: 88px;
   padding: 15px 17px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
   background: #fff;
   border: 1px solid #e8ede9;
   border-radius: 11px;
+}
+.admin-metric:hover,
+.admin-metric:focus-visible {
+  border-color: #9db9a5;
+  box-shadow: 0 0 0 2px rgba(35, 121, 80, 0.1);
 }
 .admin-metric span {
   color: #75817a;
@@ -4353,6 +4488,13 @@ select:focus-visible {
   background: #fff;
   font-size: 13px;
   font-weight: 650;
+}
+.admin-delete-button {
+  color: #9a302b;
+  border-color: #edcfcb;
+}
+.admin-delete-button:hover:not(:disabled) {
+  background: #fff3f1;
 }
 .admin-tabs button {
   min-height: 36px;
@@ -5229,6 +5371,11 @@ select {
 }
 .filter-panel select,
 .sort-select select {
-  min-height: 44px;
+
   font-size: 14px !important;
+  padding: 4px;
+}
+
+.locate-me-button{
+  margin-top: 5px;;
 }

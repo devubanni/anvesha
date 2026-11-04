@@ -11,6 +11,7 @@ import {
 } from "../services/activity-rules.js";
 import { ApiError, invariant } from "../utils/errors.js";
 import { success } from "../utils/responses.js";
+import { withDecryptedProfilePicture } from "../utils/crypto.js";
 
 export const activitiesRouter = Router();
 
@@ -691,6 +692,7 @@ activitiesRouter.get(
                   interests: true,
                   skills: true,
                   languages: true,
+                  profilePictureCiphertext: true,
                   reliabilityScore: true,
                   completedActivityCount: true,
                 },
@@ -699,7 +701,18 @@ activitiesRouter.get(
           },
         },
       });
-      success(response, { activity, requests });
+      success(response, {
+        activity,
+        requests: requests.map((joinRequest) => ({
+          ...joinRequest,
+          user: {
+            ...joinRequest.user,
+            profile: joinRequest.user.profile
+              ? withDecryptedProfilePicture(joinRequest.user.profile)
+              : null,
+          },
+        })),
+      });
     } catch (error) {
       next(error);
     }

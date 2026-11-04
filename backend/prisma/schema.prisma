@@ -79,12 +79,14 @@ model User {
   country                 String?
   city                    String?
   status                  AccountStatus             @default(REGISTERED)
+  suspensionReason        String?
   role                    String                    @default("USER")
   emailVerifiedAt         DateTime?
   identityVerification    IdentityVerification?
   profile                 UserProfile?
   sessions                AuthSession[]
   emailVerifications      EmailVerification[]
+  passwordResetTokens     PasswordResetToken[]
   activities              Activity[]                @relation("ActivityCreator")
   requests                ActivityRequest[]
   participations          ActivityParticipant[]
@@ -108,18 +110,19 @@ model User {
 }
 
 model UserProfile {
-  userId                 String   @id @map("_id")
-  bio                    String?
-  interests              String[] @default([])
-  skills                 String[] @default([])
-  languages              String[] @default([])
-  ageVisibility          String   @default("RANGE")
-  reliabilityScore       Float    @default(0)
-  completedActivityCount Int      @default(0)
-  cancellationRate       Float    @default(0)
-  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
+  userId                   String   @id @map("_id")
+  bio                      String?
+  profilePictureCiphertext String?
+  interests                String[] @default([])
+  skills                   String[] @default([])
+  languages                String[] @default([])
+  ageVisibility            String   @default("RANGE")
+  reliabilityScore         Float    @default(0)
+  completedActivityCount   Int      @default(0)
+  cancellationRate         Float    @default(0)
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
 }
 
 model AuthSession {
@@ -149,6 +152,19 @@ model EmailVerification {
   @@index([userId, expiresAt])
 }
 
+model PasswordResetToken {
+  id         String    @id @default(uuid()) @map("_id")
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([userId, expiresAt])
+}
+
 model PhoneVerification {
   id          String             @id @default(uuid()) @map("_id")
   userId      String
@@ -163,22 +179,22 @@ model PhoneVerification {
 }
 
 model IdentityVerification {
-  id           String                @id @default(uuid()) @map("_id")
-  userId       String                @unique
-  provider     String
-  providerRef  String?
-  status       VerificationStatus    @default(NOT_STARTED)
-  verifiedAt   DateTime?
-  expiresAt    DateTime?
-  reviewReason String?
+  id                        String                @id @default(uuid()) @map("_id")
+  userId                    String                @unique
+  provider                  String
+  providerRef               String?
+  status                    VerificationStatus    @default(NOT_STARTED)
+  verifiedAt                DateTime?
+  expiresAt                 DateTime?
+  reviewReason              String?
   governmentProofCiphertext String?
-  governmentProofMimeType  String?
-  selfieCiphertext         String?
+  governmentProofMimeType   String?
+  selfieCiphertext          String?
   selfieMimeType            String?
-  user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  attempts     VerificationAttempt[]
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
+  user                      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attempts                  VerificationAttempt[]
+  createdAt                 DateTime              @default(now())
+  updatedAt                 DateTime              @updatedAt
 }
 
 model VerificationAttempt {
@@ -209,6 +225,7 @@ model Activity {
   title                   String
   description             String
   status                  ActivityStatus        @default(DRAFT)
+  suspendedStatus         ActivityStatus?
   startsAt                DateTime
   endsAt                  DateTime?
   flexibleTiming          Boolean               @default(false)
