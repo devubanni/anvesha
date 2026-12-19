@@ -66,18 +66,23 @@ Initialize the replica set, apply the schema, and seed development data:
 npm run db:setup --workspace backend
 ```
 
-The seed is idempotent and checks the backend's resolved `NODE_ENV` before connecting: it refuses production and any non-development/test mode (local configuration defaults to development when `NODE_ENV` is unset). It creates all 13 activity categories accepted by the website, six sample accounts (including a separate administrator), three free published activities, three paid draft activities, and two clearly labelled synthetic reports for the admin review workflow. All sample accounts use `.invalid` email addresses and the same development-only password:
+The seed is idempotent and checks the backend's resolved `NODE_ENV` before connecting: it refuses production and any non-development/test mode. It creates all 13 activity categories accepted by the website, 10 identity-verified sample users, a separate administrator, two activities per category for each sample user (260 total), 39 shared demo activities, and two synthetic reports. Listings use approximate Bengaluru areas; paid-category listings remain drafts while payments are unavailable. The seed writes a plaintext account/activity export to the git-ignored `demo-seed-data.txt`; treat that file as sensitive and never use these development credentials in production. Sample users use numbered `@anvesha.com` addresses and the same development-only password:
 
 | Account       | Email                          | Purpose                              |
 | ------------- | ------------------------------ | ------------------------------------ |
-| Host          | `demo.host@example.invalid`    | Sample activity host                 |
-| Viewer        | `demo.viewer@example.invalid`  | Browse and view published activities |
-| Member 1      | `demo.member1@example.invalid` | Sample community account             |
-| Member 2      | `demo.member2@example.invalid` | Sample community account             |
-| Member 3      | `demo.member3@example.invalid` | Sample community account             |
-| Administrator | `demo.admin@example.invalid` (`demo-admin`) | Protected admin console |
+| Host          | `user01@anvesha.com` | Sample activity host                 |
+| Viewer        | `user02@anvesha.com` | Browse and view published activities |
+| Member 1      | `user03@anvesha.com` | Sample community account             |
+| Member 2      | `user04@anvesha.com` | Sample community account             |
+| Member 3      | `user05@anvesha.com` | Sample community account             |
+| Member 4      | `user06@anvesha.com` | Sample community account             |
+| Member 5      | `user07@anvesha.com` | Sample community account             |
+| Member 6      | `user08@anvesha.com` | Sample community account             |
+| Member 7      | `user09@anvesha.com` | Sample community account             |
+| Member 8      | `user10@anvesha.com` | Sample community account             |
+| Administrator | `admin@anvesha.com` (`admin`) | Protected admin console |
 
-Password for each seeded account: `AnveshaDemo!2025`
+Password for each sample user: `AnveshaDemo!2025`. Set the administrator password through `DEMO_ADMIN_PASSWORD` in the ignored `backend/.env`; the local seed export contains the login credentials.
 
 Sign in with either the listed email address or username. Administrator tools
 are available only to the seeded administrator account and other accounts
@@ -101,7 +106,7 @@ npm run format
 - Frontend: <http://localhost:5173>
 - API health: <http://localhost:4000/api/health>
 - API routes and response shape: [docs/api.md](./docs/api.md)
-- Admin console: sign in with `demo.admin@example.invalid` and open `/admin`. The separate admin page shows platform metrics and paginated user, activity, report, and payment data. Use the dataset export control to download CSV reports for users, activities, reports, or payments; exports reflect database records, capped at 5,000 rows. Admin moderation actions require an action reason and are audited.
+- Admin console: sign in as `admin` (or `admin@anvesha.com`) using `DEMO_ADMIN_PASSWORD` and open `/admin`. The separate admin page shows platform metrics and paginated user, activity, report, and payment data. Use the dataset export control to download CSV reports for users, activities, reports, or payments; exports reflect database records, capped at 5,000 rows. Admin moderation actions require an action reason and are audited.
 
 The frontend demo is intentionally available without paid third-party credentials. Run `npm run dev` from the repository root to start both the frontend and API. Database-backed API operations require a running MongoDB replica set; the API checks the database connection before it starts and logs an explicit error if it cannot connect. The application does not fall back to fake successful API responses.
 

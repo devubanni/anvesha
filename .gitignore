@@ -7,3 +7,4 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 Thumbs.db
+demo-seed-data.txt
