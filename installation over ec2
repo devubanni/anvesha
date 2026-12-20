@@ -1,0 +1,230 @@
+for apache server
+
+Install the required packages:
+
+   sudo dnf install -y git httpd nodejs22 nodejs22-npm
+
+Download the app and install its packages:
+
+   sudo mkdir -p /var/www/anvesha
+   sudo chown ec2-user:ec2-user /var/www/anvesha
+   cd /var/www/anvesha
+   git clone https://github.com/devubanni/anvesha.git .
+   npm ci
+
+4. CONFIGURE AND BUILD
+----------------------
+Create the backend settings:
+
+   nano /var/www/anvesha/backend/.env
+
+Add these lines, replacing the IP and Atlas placeholders:
+
+   NODE_ENV=development
+   PORT=4000
+   FRONTEND_ORIGIN=http://EC2_PUBLIC_IP
+   DATABASE_URL=mongodb+srv://DB_USER:DB_PASSWORD@CLUSTER_HOST/anvesha?retryWrites=true&w=majority
+
+Save and close the editor, then run:
+
+   cd /var/www/anvesha
+   npm run db:generate --workspace backend
+   npm run db:push --workspace backend
+   npm run build --workspace frontend
+
+5. START THE BACKEND
+--------------------
+Start the API and leave this terminal open:
+
+   cd /var/www/anvesha
+   npm run dev --workspace backend
+
+6. CONFIGURE APACHE
+-------------------
+If Nginx is installed and running, stop it to free port 80 (otherwise skip
+this command):
+
+   sudo systemctl disable --now nginx
+
+Open Apache's site configuration:
+
+   sudo nano /etc/httpd/conf.d/anvesha.conf
+
+Paste these lines, then save with Ctrl+O, Enter, Ctrl+X:
+
+   <VirtualHost *:80>
+       DocumentRoot "/var/www/anvesha/frontend/dist"
+       <Directory "/var/www/anvesha/frontend/dist">
+           Require all granted
+           FallbackResource /index.html
+       </Directory>
+       ProxyPass "/api/" "http://127.0.0.1:4000/api/"
+       ProxyPassReverse "/api/" "http://127.0.0.1:4000/api/"
+   </VirtualHost>
+
+Check and start Apache:
+
+   sudo httpd -t
+   sudo systemctl enable --now httpd
+
+7. VIEW THE SITE
+----------------
+Open this address:
+
+   http://EC2_PUBLIC_IP
+
+The API health check is:
+
+   http://EC2_PUBLIC_IP/api/health
+
+Keep the backend terminal open while using the site. Stop the API with
+Ctrl+C. Stop the EC2 instance when you are done to avoid charges.
+
+If Apache reports an error, check its log with:
+
+   sudo journalctl -u httpd -n 50 --no-pager
+
+
+
+
+for nginx server
+NODE_ENV=development
+   PORT=4000
+   FRONTEND_ORIGIN=ipaddress
+   DATABASE_URL="mongodb+srv://<username>:<dbpassword>@anvesha.otjrg8d.mongodb.net/anvesha?compressors=zlib&retryWrites=true&w=majority"
+
+
+
+
+
+Install Node.js 22 (LTS) and its matching npm package from the Amazon Linux
+2023 repositories:
+
+   sudo dnf install -y nodejs22 nodejs22-npm git nginx
+   node --version
+   npm --version
+
+Confirm Node reports v22. Amazon Linux 2023 uses versioned Node.js packages;
+the node and npm commands are provided through the alternatives system.
+
+4. DOWNLOAD THE APP
+-------------------
+Create a folder for the app and make the default EC2 user its owner, so you
+can edit the files normally:
+
+   sudo mkdir -p /var/www/anvesha
+   sudo chown ec2-user:ec2-user /var/www/anvesha
+   cd /var/www/anvesha
+   git clone https://github.com/devubanni/anvesha.git .
+
+Install dependencies:
+
+   npm ci
+
+5. SET DEMO ENVIRONMENT
+-----------------------
+Create the backend environment file. The API and Prisma commands load this
+file from the backend workspace:
+
+   nano /var/www/anvesha/backend/.env
+
+Set these values, replacing the Atlas and IP placeholders:
+
+   NODE_ENV=development
+   PORT=4000
+   FRONTEND_ORIGIN=http://98.89.21.75:5173
+   DATABASE_URL="mongodb+srv://fatewritings:Thelast%4013@anvesha.otjrg8d.mongodb.net/anvesha?compressors=zlib&retryWrites=true&w=majority"
+
+The development defaults enable mock integrations. Do not put real personal
+information or passwords into this demo.
+
+Save and exit the editor.
+
+Generate the Prisma client:
+
+   npm run db:generate --workspace backend
+   npm run build
+
+6. APPLY THE DATABASE SCHEMA (FIRST DEPLOYMENT)
+-----------------------------------------------
+Apply the Prisma schema to the demo database. This does NOT seed data:
+
+   cd /var/www/anvesha
+   npm run db:push --workspace backend
+
+Do not use a production database for this educational demo.
+
+7. START THE API
+--------------------------
+Start the backend in development mode:
+
+   cd /var/www/anvesha
+   npm run dev --workspace backend
+
+Leave this terminal running. Check that the API responds from the EC2
+instance (use a second SSH session for this command):
+
+   curl http://127.0.0.1:4000/api/health
+
+8. CONFIGURE AND START NGINX
+----------------------------
+Create an Nginx configuration:
+
+   sudo nano /etc/nginx/conf.d/anvesha.conf
+
+Paste this configuration, replacing EC2_PUBLIC_IP:
+
+   server {
+       listen 80;
+       server_name EC2_PUBLIC_IP;
+
+       root /var/www/anvesha/frontend/dist;
+       index index.html;
+
+       location ^~ /api/ {
+           proxy_pass http://127.0.0.1:4000;
+           proxy_http_version 1.1;
+           proxy_set_header Host $host;
+           proxy_set_header X-Real-IP $remote_addr;
+           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+           proxy_set_header X-Forwarded-Proto $scheme;
+       }
+
+       location / {
+           try_files $uri $uri/ /index.html;
+       }
+   }
+
+Check and start Nginx:
+
+   sudo nginx -t
+   sudo systemctl enable --now nginx
+   sudo systemctl reload nginx
+
+9. VIEW THE SITE
+----------------
+Open this address in your browser:
+
+   http://EC2_PUBLIC_IP
+
+Nginx serves the built frontend and proxies /api requests to the backend.
+Leave the backend terminal running. Stop it with Ctrl+C when finished.
+
+TROUBLESHOOTING
+---------------
+- API not starting: read the error printed in the backend terminal.
+- Nginx configuration: run `sudo nginx -t`.
+- Nginx errors: run `sudo journalctl -u nginx -n 100 --no-pager`.
+- 502 from Nginx: check the backend is running and responds at
+  http://127.0.0.1:4000/api/health.
+- Atlas connection: verify the DB user, URL-encoded password, Atlas IP allow
+  list, and outbound connectivity.
+- Browser/API cross-origin issue: FRONTEND_ORIGIN must exactly match
+  http://EC2_PUBLIC_IP.
+
+Stop the backend with Ctrl+C and stop the EC2 instance when done to avoid
+unnecessary charges. This HTTP demo is for viewing/testing only, not for real
+accounts or data.
+
+
+
