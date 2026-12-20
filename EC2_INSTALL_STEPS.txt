@@ -1,0 +1,84 @@
+Install the required packages:
+
+   sudo dnf install -y git httpd nodejs22 nodejs22-npm
+
+Download the app and install its packages:
+
+   sudo mkdir -p /var/www/anvesha
+   sudo chown ec2-user:ec2-user /var/www/anvesha
+   cd /var/www/anvesha
+   git clone https://github.com/devubanni/anvesha.git .
+   npm ci
+
+4. CONFIGURE AND BUILD
+----------------------
+Create the backend settings:
+
+   nano /var/www/anvesha/backend/.env
+
+Add these lines, replacing the IP and Atlas placeholders:
+
+   NODE_ENV=development
+   PORT=4000
+   FRONTEND_ORIGIN=http://EC2_PUBLIC_IP
+   DATABASE_URL=mongodb+srv://DB_USER:DB_PASSWORD@CLUSTER_HOST/anvesha?retryWrites=true&w=majority
+
+Save and close the editor, then run:
+
+   cd /var/www/anvesha
+   npm run db:generate --workspace backend
+   npm run db:push --workspace backend
+   npm run build --workspace frontend
+
+5. START THE BACKEND
+--------------------
+Start the API and leave this terminal open:
+
+   cd /var/www/anvesha
+   npm run dev --workspace backend
+
+6. CONFIGURE APACHE
+-------------------
+If Nginx is installed and running, stop it to free port 80 (otherwise skip
+this command):
+
+   sudo systemctl disable --now nginx
+
+Open Apache's site configuration:
+
+   sudo nano /etc/httpd/conf.d/anvesha.conf
+
+Paste these lines, then save with Ctrl+O, Enter, Ctrl+X:
+
+   <VirtualHost *:80>
+       DocumentRoot "/var/www/anvesha/frontend/dist"
+       <Directory "/var/www/anvesha/frontend/dist">
+           Require all granted
+           FallbackResource /index.html
+       </Directory>
+       ProxyPass "/api/" "http://127.0.0.1:4000/api/"
+       ProxyPassReverse "/api/" "http://127.0.0.1:4000/api/"
+   </VirtualHost>
+
+Check and start Apache:
+
+   sudo httpd -t
+   sudo systemctl enable --now httpd
+
+7. VIEW THE SITE
+----------------
+Open this address:
+
+   http://EC2_PUBLIC_IP
+
+The API health check is:
+
+   http://EC2_PUBLIC_IP/api/health
+
+Keep the backend terminal open while using the site. Stop the API with
+Ctrl+C. Stop the EC2 instance when you are done to avoid charges.
+
+If Apache reports an error, check its log with:
+
+   sudo journalctl -u httpd -n 50 --no-pager
+
