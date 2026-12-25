@@ -1,65 +1,36 @@
-name: Deploy to EC2 (httpd)
+
+name: Deploy to AWS EC2
 
 on:
   push:
-    branches: ["main"]
-  workflow_dispatch: # Allows manual test runs from the GitHub Actions tab
+    branches:
+      - main
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: "20"
-          cache: "npm"
-
-      - name: Install dependencies & generate Prisma client
-        run: |
-          npm ci
-          npx prisma generate
-
-      - name: Build Vite frontend
-        run: npm run build
-
-      - name: Upload built dist/ to EC2
-        uses: appleboy/scp-action@v0.1.7
+      - name: Deploy to EC2
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          port: ${{ secrets.EC2_PORT || 22 }}
-          source: "dist/*"
-          target: "/tmp/app-deploy"
-          strip_components: 1
-
-      - name: Deploy files & reload httpd on EC2
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          port: ${{ secrets.EC2_PORT || 22 }}
           script: |
             set -e
-            WEB_ROOT=/var/www/html
 
-            # Copy new build into Apache document root
-            sudo mkdir -p "$WEB_ROOT"
-            sudo rm -rf "$WEB_ROOT"/*
-            sudo cp -r /tmp/app-deploy/* "$WEB_ROOT"/
-            rm -rf /tmp/app-deploy
+            cd /home/ec2-user/anvesha
 
-            # Validate httpd config and reload without dropping traffic
-            sudo httpd -t
+            git pull origin main
+
+            npm ci
+
+            npm run db:generate --workspace backend
+
+            npm run build --workspace frontend
+
+            sudo systemctl restart api-server
             sudo systemctl reload httpd
 
-            # Restart backend API service if running
-            if systemctl is-active --quiet api-server; then
-              sudo systemctl restart api-server
-            fi
+            echo "Deployment successful!"
