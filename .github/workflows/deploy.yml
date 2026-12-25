@@ -20,7 +20,7 @@ jobs:
           script: |
             set -e
 
-            cd /home/ec2-user/anvesha
+            cd /var/www/anvesha
 
             git pull origin main
 
