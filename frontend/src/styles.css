@@ -49,6 +49,7 @@ select:focus-visible {
   min-height: 100vh;
 }
 .sidebar {
+  display: none;
   position: fixed;
   z-index: 10;
   inset: 0 auto 0 0;
